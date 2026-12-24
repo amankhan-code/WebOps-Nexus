@@ -350,6 +350,8 @@ export function Intro({
             </p>
           )}
           <Button asChild variant="outline">
+            {/* OAuth start is an API redirect to Google, so it needs a full page load. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/api/google/start">Continue with Google</a>
           </Button>
           <Submit busy={busy}>

@@ -220,7 +220,17 @@ function SiteDetails({ c, s }: { c: Controls; s: Website }) {
         {!s.verified && !s.demo && (
           <div className="notice stack">
             <b>Verify domain ownership</b>
-            <p>Add this DNS TXT record to enable checks.</p>
+            <p>Use either option, then keep it in place.</p>
+            <p>
+              Option 1: publish a text file. Use this for shared hosts such as vercel.app, where you
+              cannot edit DNS.
+            </p>
+            <code className="break-all">
+              https://{new URL(s.url).hostname}/.well-known/webops-verification.txt
+            </code>
+            <p>File contents:</p>
+            <code className="break-all">webops={s.challenge}</code>
+            <p>Option 2: add a DNS TXT record on a domain you manage.</p>
             <code className="break-all">
               _webops.{new URL(s.url).hostname} = webops={s.challenge}
             </code>
@@ -543,7 +553,7 @@ export function Dialogs({ c, popup }: { c: Controls; popup: Popup }) {
                 : "I own this site or have authorization to monitor it."}
             </label>
             {!edit && !data.localPreview && (
-              <p>DNS verification is required before monitoring begins.</p>
+              <p>Ownership verification is required before monitoring begins.</p>
             )}
           </>
         )}
