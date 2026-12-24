@@ -13,7 +13,7 @@ import {
   securityHeaders,
   type Reading,
 } from "../lib/network"
-import { classify, findings } from "../lib/monitor"
+import { classify, findings, nextDelay } from "../lib/monitor"
 import { health, summarize, series, risk } from "../lib/analytics"
 import { range } from "../lib/snapshot"
 
@@ -134,6 +134,11 @@ test("verification transport rejects redirects, errors and large files", async (
   } finally {
     server.close()
   }
+})
+test("unverified sites are never scheduled faster than five minutes", () => {
+  assert.equal(nextDelay({ interval: 60, verified: false }), 300)
+  assert.equal(nextDelay({ interval: 900, verified: false }), 900)
+  assert.equal(nextDelay({ interval: 60, verified: true }), 60)
 })
 test("200 at the threshold is online", () => assert.equal(classify(healthy, 250), "online"))
 test("a slow successful check is degraded", () => assert.equal(classify(healthy, 249), "degraded"))
