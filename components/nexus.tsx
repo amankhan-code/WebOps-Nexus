@@ -392,7 +392,6 @@ export function Nexus({ initial, preview }: { initial: string; preview: boolean 
               data.sites.some(
                 (s) =>
                   s.enabled &&
-                  s.verified &&
                   (s.checkedAt
                     ? data.now - Date.parse(s.checkedAt) > s.interval * 2500
                     : data.now - Date.parse(s.createdAt) > 120000),

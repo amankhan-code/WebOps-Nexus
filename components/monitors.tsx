@@ -182,7 +182,7 @@ function SiteDetails({ c, s }: { c: Controls; s: Website }) {
           <ArrowLeft size={15} /> All websites
         </button>
         <div className="row wrap">
-          {!s.demo && s.verified && s.enabled && (
+          {!s.demo && s.enabled && (
             <Button disabled={busy || s.busy} onClick={() => mutate("check", { id }, "Check completed")}>
               <RefreshCw /> Check now
             </Button>
@@ -218,29 +218,34 @@ function SiteDetails({ c, s }: { c: Controls; s: Website }) {
           {elapsed(s.checkedAt, c.data.now)}
         </p>
         {!s.verified && !s.demo && (
-          <div className="notice stack">
-            <b>Verify domain ownership</b>
-            <p>Use either option, then keep it in place.</p>
-            <p>
-              Option 1: publish a text file. Use this for shared hosts such as vercel.app, where you
-              cannot edit DNS.
-            </p>
-            <code className="break-all">
-              https://{new URL(s.url).hostname}/.well-known/webops-verification.txt
-            </code>
-            <p>File contents:</p>
-            <code className="break-all">webops={s.challenge}</code>
-            <p>Option 2: add a DNS TXT record on a domain you manage.</p>
-            <code className="break-all">
-              _webops.{new URL(s.url).hostname} = webops={s.challenge}
-            </code>
-            <Button
-              disabled={busy || !s.enabled}
-              onClick={() => mutate("verify", { id }, "Domain verified")}
-            >
-              Verify & check
-            </Button>
-          </div>
+          <details className="notice">
+            <summary className="cursor-pointer">Verify ownership (optional)</summary>
+            <div className="stack mt-4">
+              <p>
+                Checks already run without this. Verifying a site you manage unlocks checks every minute.
+                Use either option, then keep it in place.
+              </p>
+              <p>
+                Option 1: publish a text file. Use this for shared hosts such as vercel.app, where you
+                cannot edit DNS.
+              </p>
+              <code className="break-all">
+                https://{new URL(s.url).hostname}/.well-known/webops-verification.txt
+              </code>
+              <p>File contents:</p>
+              <code className="break-all">webops={s.challenge}</code>
+              <p>Option 2: add a DNS TXT record on a domain you manage.</p>
+              <code className="break-all">
+                _webops.{new URL(s.url).hostname} = webops={s.challenge}
+              </code>
+              <Button
+                disabled={busy || !s.enabled}
+                onClick={() => mutate("verify", { id }, "Domain verified")}
+              >
+                Verify & check
+              </Button>
+            </div>
+          </details>
         )}
         <div className="summary-grid">
           {[
@@ -527,8 +532,18 @@ export function Dialogs({ c, popup }: { c: Controls; popup: Popup }) {
             </Field>
             <div className="two">
               <Field label="Check interval">
-                <Select name="interval" defaultValue={s?.interval ?? 300}>
-                  {[1, 5, 15, 30, 60].map((t) => (
+                <Select
+                  name="interval"
+                  defaultValue={
+                    s && !s.verified && !s.demo && !data.localPreview
+                      ? Math.max(s.interval, 300)
+                      : (s?.interval ?? 300)
+                  }
+                >
+                  {(s?.verified || s?.demo || data.localPreview
+                    ? [1, 5, 15, 30, 60]
+                    : [5, 15, 30, 60]
+                  ).map((t) => (
                     <option key={t} value={t * 60}>
                       {t} min
                     </option>
@@ -550,10 +565,10 @@ export function Dialogs({ c, popup }: { c: Controls; popup: Popup }) {
               <input type="checkbox" name="authorized" required defaultChecked={edit} />
               {s?.demo
                 ? "I understand this is a demo monitor."
-                : "I own this site or have authorization to monitor it."}
+                : "I understand this site will receive regular automated requests."}
             </label>
             {!edit && !data.localPreview && (
-              <p>Ownership verification is required before monitoring begins.</p>
+              <p>The first check runs as soon as you save. One minute checks need verified ownership.</p>
             )}
           </>
         )}

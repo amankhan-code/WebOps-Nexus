@@ -97,11 +97,7 @@ export function Metrics({ data, go }: Controls) {
       icon: Globe2,
       color: "var(--violet)",
       path: "websites",
-      trend: (
-        <span className="muted">
-          {sites.filter((s) => s.enabled && (s.verified || s.demo)).length} monitored
-        </span>
-      ),
+      trend: <span className="muted">{sites.filter((s) => s.enabled).length} monitored</span>,
       values: siteGrowth,
     },
     {
