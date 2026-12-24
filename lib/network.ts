@@ -186,7 +186,7 @@ export async function requestDocument(
         family: peer.family,
         lookup: (_host, _opts, cb) => cb(null, peer.address, peer.family),
         headers: {
-          "User-Agent": "WebOpsNexus/1.0 (authorized health check)",
+          "User-Agent": "WebOpsNexus/1.0 (uptime check)",
           "Accept-Encoding": "identity",
           Connection: "close",
         },

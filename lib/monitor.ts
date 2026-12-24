@@ -4,6 +4,11 @@ import { db } from "./db"
 import { localPreview, Problem } from "./auth"
 import { proof, probe, registrationExpiry, type Reading } from "./network"
 
+// Ownership proof is optional. Sites without it are checked no faster than this.
+export const minimumUnverifiedInterval = 300
+export function nextDelay(site: Pick<Site, "interval" | "verified">) {
+  return site.verified ? site.interval : Math.max(site.interval, minimumUnverifiedInterval)
+}
 export function classify(r: Reading, threshold: number) {
   if (!r.code || r.code < 200 || r.code >= 400) return "offline"
   return r.ms !== null && r.ms > threshold ? "degraded" : "online"
@@ -61,7 +66,7 @@ export async function record(
       checkedAt: at,
       lease: null,
       leaseUntil: null,
-      due: new Date(at.getTime() + site.interval * 1000),
+      due: new Date(at.getTime() + nextDelay(site) * 1000),
       ...(code
         ? {
             secure: reading.secure,
@@ -127,7 +132,6 @@ export async function checkSite(id: string, manual = false) {
       id,
       demo: false,
       enabled: true,
-      verified: true,
       user: { disabled: false },
       ...(manual ? {} : { due: { lte: now } }),
       OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }],
@@ -135,39 +139,38 @@ export async function checkSite(id: string, manual = false) {
     data: { lease, leaseUntil: new Date(Date.now() + 60000) },
   })
   if (!claim.count) {
-    if (manual)
-      throw new Problem("This monitor is paused, unverified, simulated or already running.", 409)
+    if (manual) throw new Problem("This monitor is paused, simulated or already running.", 409)
     return
   }
-  const site = await db.site.findFirst({ where: { id, lease } })
+  let site = await db.site.findFirst({ where: { id, lease } })
   if (!site) return
   const needsExpiry = !site.domainChecked || Date.now() - site.domainChecked.getTime() > 86400000
-  // Stop monitoring if a deployed tenant no longer proves control.
-  if (needsExpiry && !localPreview && !(await proof(site.url, site.challenge))) {
+  // Losing proof only removes the faster interval. Checks continue as an unverified site.
+  if (needsExpiry && site.verified && !localPreview && !(await proof(site.url, site.challenge))) {
+    const unproven: Site = { ...site, verified: false }
     await db.$transaction(async (tx) => {
-      const lost = await tx.site.updateMany({
-        where: { id, lease },
-        data: { verified: false, lease: null, leaseUntil: null, state: "pending" },
-      })
+      const lost = await tx.site.updateMany({ where: { id, lease }, data: { verified: false } })
       if (lost.count)
         await tx.alert.create({
           data: {
-            userId: site.userId,
+            userId: unproven.userId,
             siteId: id,
-            title: site.name + " · Ownership check failed. Restore the file or TXT record to resume.",
+            title:
+              unproven.name + " · Ownership proof not found. Checks continue every 5 minutes or slower.",
             severity: "warning",
           },
         })
     })
-    return
+    site = unproven
   }
+  const target = site
   const [r, expiry] = await Promise.all([
-    probe(site.url),
-    needsExpiry ? registrationExpiry(site.url).catch(() => null) : undefined,
+    probe(target.url),
+    needsExpiry ? registrationExpiry(target.url).catch(() => null) : undefined,
   ])
   await db.$transaction(async (tx) => {
     const lock = await tx.site.updateMany({ where: { id, lease }, data: { leaseUntil: null } })
-    if (lock.count) await record(tx, site, r, expiry)
+    if (lock.count) await record(tx, target, r, expiry)
   })
 }
 export async function tick() {
@@ -176,7 +179,6 @@ export async function tick() {
     where: {
       enabled: true,
       demo: false,
-      verified: true,
       user: { disabled: false },
       due: { lte: now },
       OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }],

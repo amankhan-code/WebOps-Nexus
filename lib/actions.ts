@@ -5,7 +5,7 @@ import type { User } from "@prisma/client"
 import { db } from "./db"
 import { audit, localPreview, Problem, rateLimit, verifyPassword, hashPassword, signIn } from "./auth"
 import { destination, normalize, proof } from "./network"
-import { checkSite } from "./monitor"
+import { checkSite, minimumUnverifiedInterval } from "./monitor"
 import { assist } from "./assistant"
 
 const id = z.string().min(1).max(60)
@@ -46,6 +46,8 @@ export async function action(user: User, kind: string, raw: unknown) {
     const target = normalize(url)
     if (old && old.url !== target.href)
       throw new Problem("Add a new monitor for a different URL to preserve history.")
+    if (config.interval < minimumUnverifiedInterval && !(old ? old.verified || old.demo : localPreview))
+      throw new Problem("Checks every minute need verified ownership. Choose 5 minutes or longer.")
     if (!old) {
       if (!authorized || user.demo)
         throw new Problem("Create a real account before monitoring a website.", 403)
@@ -63,7 +65,9 @@ export async function action(user: User, kind: string, raw: unknown) {
         })
       : await db.site.create({ data: { ...config, userId, url: target.href, verified: localPreview } })
     await log((old ? "Edited " : "Added ") + item.name)
-    if (!old && item.verified) await checkSite(item.id)
+    // The monitor is already saved, so a failed first check must not report a failed save.
+    if (!old)
+      await checkSite(item.id).catch((err) => console.error("First check failed", item.id, err.message))
     return { id: item.id }
   }
   if (["remove", "toggle", "check", "verify", "schedule"].includes(kind)) {
@@ -79,6 +83,8 @@ export async function action(user: User, kind: string, raw: unknown) {
       if (user.demo) throw new Problem("Checks are disabled for demo records.")
       await rateLimit("check:" + userId, 15, 60)
       await rateLimit("check-site:" + site.id, 4, 60)
+      // Shared across accounts, so many users cannot direct manual checks at one host.
+      if (!site.verified) await rateLimit("check-host:" + normalize(site.url).hostname, 10, 60)
       if (kind === "verify") {
         if (!(await proof(site.url, site.challenge)))
           throw new Problem(
