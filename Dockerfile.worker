@@ -1,0 +1,11 @@
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && apt-get clean
+WORKDIR /srv/app
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --no-audit --no-fund
+COPY prisma ./prisma
+COPY prisma.config.ts tsconfig.json worker.ts ./
+COPY lib ./lib
+RUN npm run db:generate
+USER node
+CMD ["node", "node_modules/tsx/dist/cli.mjs", "worker.ts"]

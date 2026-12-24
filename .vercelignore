@@ -1,0 +1,7 @@
+.local
+.env*
+*.log
+*.tsbuildinfo
+tests/
+docs/
+*.zip

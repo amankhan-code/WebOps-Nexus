@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum State {
+  pending
+  online
+  degraded
+  offline
+}
+
+enum Stage {
+  open
+  investigating
+  resolved
+}
+
+enum Severity {
+  critical
+  warning
+  info
+}
+
+model User {
+  id            String       @id @default(cuid())
+  email         String       @unique
+  googleSub String? @unique
+  name          String
+  password      String
+  role          Role         @default(USER)
+  demo          Boolean      @default(false)
+  disabled      Boolean      @default(false)
+  emailVerified Boolean      @default(false)
+  emailDigest   String?
+  emailExpires  DateTime?
+  emailAlerts   Boolean      @default(false)
+  expiryDays    Int          @default(30)
+  createdAt     DateTime     @default(now())
+  sites         Site[]
+  sessions      Session[]
+  alerts        Alert[]
+  logs          Audit[]
+  pages         StatusPage[]
+}
+
+model Session {
+  digest  String   @id
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires DateTime
+
+  @@index([userId])
+  @@index([expires])
+}
+
+model Site {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  url           String
+  project       String
+  interval      Int           @default(300)
+  threshold     Int           @default(1000)
+  demo          Boolean       @default(false)
+  enabled       Boolean       @default(true)
+  verified      Boolean       @default(false)
+  challenge     String        @default(uuid())
+  state         State         @default(pending)
+  checkedAt     DateTime?
+  due           DateTime      @default(now())
+  lease         String?
+  leaseUntil    DateTime?
+  sslUntil      DateTime?
+  domainUntil   DateTime?
+  domainChecked DateTime?
+  headers       String[]      @default([])
+  hasResponse   Boolean       @default(false)
+  secure        Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  checks        Check[]
+  incidents     Incident[]
+  windows       Maintenance[]
+  pages         StatusPage[]
+
+  @@unique([userId, url])
+  @@index([due])
+}
+
+model Check {
+  id     BigInt   @id @default(autoincrement())
+  siteId String
+  site   Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  at     DateTime @default(now())
+  state  State
+  code   Int?
+  ms     Int?
+  loadMs Int?
+  error  String?
+
+  @@index([siteId, at])
+}
+
+model Incident {
+  id       String    @id @default(cuid())
+  siteId   String
+  site     Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  title    String
+  kind     String
+  severity Severity
+  stage    Stage     @default(open)
+  started  DateTime  @default(now())
+  ended    DateTime?
+  events   Event[]
+
+  @@index([siteId, stage])
+}
+
+model Event {
+  id         String   @id @default(cuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  at         DateTime @default(now())
+  message    String
+
+  @@index([incidentId, at])
+}
+
+model Maintenance {
+  id     String   @id @default(cuid())
+  siteId String
+  site   Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  start  DateTime
+  end    DateTime
+  title  String
+
+  @@index([siteId, end])
+}
+
+model Alert {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  siteId   String?
+  title    String
+  severity Severity
+  at       DateTime @default(now())
+  read     Boolean  @default(false)
+  mail     String   @default("off")
+  attempts Int      @default(0)
+  retryAt  DateTime @default(now())
+
+  @@index([userId, at])
+  @@index([mail, retryAt])
+}
+
+model Audit {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action String
+  at     DateTime @default(now())
+
+  @@index([userId, at])
+}
+
+model StatusPage {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  slug      String  @unique
+  color     String
+  sites     Site[]
+  published Boolean @default(false)
+
+  @@index([userId])
+}
+
+model RateLimit {
+  key   String   @id
+  count Int      @default(1)
+  reset DateTime
+}
