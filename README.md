@@ -17,7 +17,7 @@ In Windows PowerShell use `npm.cmd` in place of `npm` if script execution is res
 
 - [Open the dashboard](http://localhost:3000/) for a private sample workspace. The badge identifies simulated data. The sample names and values illustrate the interface and say nothing about real services. Demo monitors never send HTTP requests. The demo clock is anchored at workspace creation and the worker prunes previews after seven days.
 - [Visit the landing page](http://localhost:3000/home), [register](http://localhost:3000/register), or [log in](http://localhost:3000/login). New accounts have zero monitors.
-- Choose **Add website** and supply a domain you own or have explicit permission to monitor. Set the project, interval and latency threshold. In loopback preview mode the permission checkbox authorizes checks. In a deployment, use the exact DNS TXT record in website details and select **Verify & check**. Keep this record present.
+- Choose **Add website** and supply a domain you own or have explicit permission to monitor. Set the project, interval and latency threshold. In loopback preview mode the permission checkbox authorizes checks. In a deployment, publish the verification file or DNS TXT record shown in website details and select **Verify & check**. Keep it in place.
 - Click a website to inspect responses and manage checks. Use Ctrl+K or Command+K to jump between pages. Manage the profile through Settings. Click the avatar for account actions.
 - To promote a registered account, run `npm run admin -- you@example.com` from a trusted operator terminal. Refresh the workspace to see Administration. Public registration never grants administrative access.
 
