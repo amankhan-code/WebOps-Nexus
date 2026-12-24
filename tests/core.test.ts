@@ -7,6 +7,8 @@ import {
   normalize,
   publicIP,
   requestDocument,
+  requestProof,
+  hasProof,
   probe,
   securityHeaders,
   type Reading,
@@ -98,6 +100,37 @@ test("real HTTP transport measures a local fixture, pins Host, caps reads and re
     assert.equal((await run("/redirect")).code, 302)
     assert.equal((await run("/large")).loadMs, null)
     assert.deepEqual(hosts, Array(3).fill("fixture.invalid:" + addr.port))
+  } finally {
+    server.close()
+  }
+})
+test("verification file needs an exact token line", () => {
+  assert.ok(hasProof("webops=other\r\nwebops=abc\r\n", "webops=abc"))
+  assert.ok(!hasProof("webops=abcd", "webops=abc"))
+  assert.ok(!hasProof("<p>webops=abc</p>", "webops=abc"))
+  assert.ok(!hasProof(null, "webops=abc"))
+})
+test("verification transport rejects redirects, errors and large files", async () => {
+  const paths: string[] = []
+  const server = createServer((req, res) => {
+    paths.push(req.url || "")
+    if (req.url === "/redirect") res.writeHead(302, { Location: "/ok" })
+    if (req.url === "/missing") res.writeHead(404)
+    res.end(req.url === "/large" ? "webops=abc\n" + "a".repeat(9000) : "webops=abc\n")
+  })
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  try {
+    const addr = server.address()
+    assert.ok(addr && typeof addr === "object")
+    const run = (path: string) =>
+      requestProof(new URL("http://fixture.invalid:" + addr.port + path), {
+        address: "127.0.0.1",
+        family: 4,
+      })
+    assert.equal(await run("/ok"), "webops=abc\n")
+    for (const path of ["/redirect", "/missing", "/large"]) assert.equal(await run(path), null, path)
+    assert.deepEqual(paths, ["/ok", "/redirect", "/missing", "/large"])
   } finally {
     server.close()
   }
