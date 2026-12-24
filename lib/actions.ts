@@ -81,7 +81,9 @@ export async function action(user: User, kind: string, raw: unknown) {
       await rateLimit("check-site:" + site.id, 4, 60)
       if (kind === "verify") {
         if (!(await proof(site.url, site.challenge)))
-          throw new Problem("TXT record not found yet. Wait for DNS propagation and retry.")
+          throw new Problem(
+            "Verification file or TXT record not found. Deploy the file or wait for DNS propagation, then retry.",
+          )
         await db.site.update({ where: key, data: { verified: true } })
       }
       await checkSite(site.id, true)

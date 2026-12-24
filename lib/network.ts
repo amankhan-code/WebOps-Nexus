@@ -76,9 +76,66 @@ export async function destination(name: string) {
     throw new Problem("This domain must resolve exclusively to public IP addresses.")
   return entries.find((x) => x.family === 4) || entries[0]
 }
+// Control is proven by a DNS TXT record or, for shared hosts such as vercel.app
+// where the tenant cannot edit DNS, by a file served from the exact hostname.
 export async function proof(url: string, challenge: string) {
-  const records = await timed(resolveTxt("_webops." + normalize(url).hostname), 3500).catch(() => [])
-  return records.some((record) => record.join("") === "webops=" + challenge)
+  const { hostname } = normalize(url)
+  const expected = "webops=" + challenge
+  const [dns, file] = await Promise.all([
+    timed(resolveTxt("_webops." + hostname), 3500)
+      .then((records) => records.some((record) => record.join("") === expected))
+      .catch(() => false),
+    destination(hostname)
+      .then((peer) =>
+        requestProof(new URL("https://" + hostname + "/.well-known/webops-verification.txt"), peer),
+      )
+      .then((body) => hasProof(body, expected))
+      .catch(() => false),
+  ])
+  return dns || file
+}
+// One token per line, so several monitors can share a hostname.
+export function hasProof(body: string | null, expected: string) {
+  return !!body && body.split(/\r?\n/).some((line) => line.trim() === expected)
+}
+// Transport takes a pinned address. Only proof() accepts application input.
+// Anything except a small, direct 200 response is rejected, including redirects.
+export async function requestProof(url: URL, peer: { address: string; family: number }) {
+  return await new Promise<string | null>((resolve) => {
+    const get = url.protocol === "https:" ? https.get : http.get
+    const req = get(
+      url,
+      {
+        agent: false,
+        family: peer.family,
+        lookup: (_host, _opts, cb) => cb(null, peer.address, peer.family),
+        headers: {
+          "User-Agent": "WebOpsNexus/1.0 (ownership verification)",
+          "Accept-Encoding": "identity",
+          Connection: "close",
+        },
+      },
+      (res) => {
+        if (res.statusCode !== 200) return finish(null)
+        const chunks: Buffer[] = []
+        let bytes = 0
+        res.on("data", (chunk: Buffer) => {
+          bytes += chunk.length
+          if (bytes > 8192) return finish(null)
+          chunks.push(chunk)
+        })
+        res.on("end", () => finish(Buffer.concat(chunks).toString("utf8")))
+        res.on("error", () => finish(null))
+      },
+    )
+    const timeout = setTimeout(() => finish(null), 5000)
+    function finish(body: string | null) {
+      clearTimeout(timeout)
+      resolve(body)
+      req.destroy()
+    }
+    req.on("error", () => finish(null))
+  })
 }
 export type Reading = {
   code: number | null

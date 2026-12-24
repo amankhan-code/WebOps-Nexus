@@ -154,7 +154,7 @@ export async function checkSite(id: string, manual = false) {
           data: {
             userId: site.userId,
             siteId: id,
-            title: site.name + " · DNS ownership check failed. Verify the TXT record to resume.",
+            title: site.name + " · Ownership check failed. Restore the file or TXT record to resume.",
             severity: "warning",
           },
         })
